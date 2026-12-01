@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] – 2026-12-01
+### Added
+- **Reconfigure**: change host and PIN without removing the integration (refused for a different module).
+- **Re-authentication**: Home Assistant asks for a new PIN after the module rejects the stored one 3× in a row; an empty PIN continues without admin data.
+- **Diagnostics** download with host, PIN and serial number redacted.
+- Integration **icon** (shown on Home Assistant 2026.3+).
+- MIT license, GitHub Actions validation (hassfest, HACS, tests).
+
 ## [0.2.0] – 2026-12-01
 ### Added
 - **Set position** for the gate cover. The device has no go-to-position command, so the integration sends OPEN/CLOSE and STOP at the target step (precision 1/15 of the travel). 0 % and 100 % always run to the limit switch. Any other command cancels the move; the move is abandoned when the gate stops or reverses by itself; 150 s safety timeout.

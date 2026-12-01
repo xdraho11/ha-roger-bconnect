@@ -158,3 +158,78 @@ async def test_move_aborts_when_gate_reverses(hass: HomeAssistant) -> None:
                                    {"entity_id": COVER, "position": 20}, blocking=True)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert gate.commands == [GateCommand.CLOSE]  # no STOP sent after reversal
+
+
+async def test_reconfigure_changes_host_and_pin(hass: HomeAssistant) -> None:
+    await setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    gate = FakeGate(pin="1111")
+    with patch("custom_components.roger_bconnect.config_flow.RogerBConnectClient", return_value=gate), \
+         patch("custom_components.roger_bconnect.RogerBConnectClient", return_value=gate):
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "new.local", CONF_PIN: "1111"})
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_HOST: "new.local", CONF_PIN: "1111"}
+    assert "binary_sensor.roger_b70_1dchp_photocell_ft1" in entity_ids(hass)
+
+
+async def test_reconfigure_rejects_other_device(hass: HomeAssistant) -> None:
+    await setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    other = FakeGate()
+    other.serial = "0000000000000002"
+    with patch("custom_components.roger_bconnect.config_flow.RogerBConnectClient", return_value=other):
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "other.local"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_device"
+    assert entry.data[CONF_HOST] == "gate.local"
+
+
+async def test_rejected_pin_starts_reauth(hass: HomeAssistant) -> None:
+    from custom_components.roger_bconnect.api import RogerAuthError
+    from custom_components.roger_bconnect.const import AUTH_FAILURES_BEFORE_REAUTH
+
+    gate = await setup(hass, pin="1111")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def rejected():
+        raise RogerAuthError("Login failed (error 4)")
+
+    gate.get_io = rejected
+    for _ in range(AUTH_FAILURES_BEFORE_REAUTH):
+        await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert len(flows) == 1
+    assert flows[0]["context"]["source"] == "reauth"
+    assert hass.states.get(COVER).state == "open"  # control keeps working
+
+    good = FakeGate(pin="1111")
+    with patch("custom_components.roger_bconnect.config_flow.RogerBConnectClient", return_value=good), \
+         patch("custom_components.roger_bconnect.RogerBConnectClient", return_value=good):
+        result = await hass.config_entries.flow.async_configure(flows[0]["flow_id"], {CONF_PIN: "1111"})
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+
+
+async def test_diagnostics_redacted(hass: HomeAssistant) -> None:
+    import json
+
+    from custom_components.roger_bconnect.diagnostics import async_get_config_entry_diagnostics
+
+    await setup(hass, pin="1111")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    dumped = json.dumps(diag)  # must be JSON serializable
+    assert SERIAL not in dumped
+    assert "gate.local" not in dumped and "1111" not in dumped
+    assert diag["device"]["model"] == "B70/1DCHP"
+    assert diag["status"]["raw_position"] == 0
+    assert diag["io"]["safety"]["FT1"]["enabled"] is True

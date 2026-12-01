@@ -23,12 +23,14 @@ from .api import (
     IOState,
     LogEvent,
     MovePlan,
+    RogerAuthError,
     RogerBConnectClient,
     RogerError,
     new_events,
     plan_move,
 )
 from .const import (
+    AUTH_FAILURES_BEFORE_REAUTH,
     DEVICE_INFO_REFRESH,
     DOMAIN,
     EVENT_TYPE,
@@ -82,6 +84,7 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
         self._events_updated = None
         self._last_event_seq: int | None = None
         self._move_task: asyncio.Task | None = None
+        self._auth_failures = 0
 
     @property
     def has_admin(self) -> bool:
@@ -118,6 +121,15 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
                 self._events_updated = now
                 self._fire_new_events(self._events)
             data.events = self._events
+            self._auth_failures = 0
+        except RogerAuthError as err:
+            # A sleeping control unit can also refuse a login: ask for the PIN only
+            # after repeated rejections.
+            self._auth_failures += 1
+            _LOGGER.debug("Admin login failed (%s×): %s", self._auth_failures, err)
+            if self._auth_failures == AUTH_FAILURES_BEFORE_REAUTH:
+                _LOGGER.warning("PIN rejected by the module, starting re-authentication")
+                self.config_entry.async_start_reauth(self.hass)
         except RogerError as err:
             _LOGGER.debug("Admin data unavailable: %s", err)
 

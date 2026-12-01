@@ -11,6 +11,25 @@
           "host": "IP adresa modulu B74/BConnect",
           "pin": "Volitelné. Bez PINu jen ovládání brány a základní stav; s PINem i vstupy (fotobuňka), alarmy a log událostí."
         }
+      },
+      "reconfigure": {
+        "title": "Upravit Roger BConnect",
+        "description": "Změna adresy nebo PINu modulu BConnect. Prázdný PIN = ovládání brány bez administrátorských dat.",
+        "data": {
+          "host": "Adresa",
+          "pin": "PIN (volitelné)"
+        },
+        "data_description": {
+          "host": "IP adresa modulu B74/BConnect",
+          "pin": "Volitelné. Bez PINu jen ovládání brány a základní stav."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zadejte PIN znovu",
+        "description": "Modul BConnect zařízení {name} odmítl uložený PIN. Zadejte aktuální administrátorský PIN, nebo nechte prázdné a pokračujte bez administrátorských dat.",
+        "data": {
+          "pin": "PIN"
+        }
       }
     },
     "error": {
@@ -18,7 +37,10 @@
       "invalid_auth": "Neplatný PIN"
     },
     "abort": {
-      "already_configured": "Zařízení je již nastaveno"
+      "already_configured": "Zařízení je již nastaveno",
+      "reconfigure_successful": "Nastavení bylo upraveno",
+      "reauth_successful": "Ověření proběhlo úspěšně",
+      "wrong_device": "Na této adrese je jiný modul BConnect"
     }
   },
   "entity": {

@@ -2,7 +2,7 @@
 
 This module has no Home Assistant dependency so it can be tested standalone.
 
-Protocol notes (see docs/protocol.md):
+Protocol notes (see the protocol documentation in docs/):
 - All requests are ``POST`` with ``application/x-www-form-urlencoded`` body.
 - The embedded server (NetSoftware-httpd/0.3) sometimes answers without an
   HTTP status line (HTTP/0.9 style), which breaks regular HTTP clients, so a

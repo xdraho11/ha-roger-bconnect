@@ -31,6 +31,7 @@ class FakeGate:
         self.commands: list[GateCommand] = []
         self.events: list[LogEvent] = [self._event(10, 6, 7)]
         self.ft1_active = False
+        self.serial = SERIAL
 
     # -- helpers
     @staticmethod
@@ -47,7 +48,7 @@ class FakeGate:
         return self.pin is not None
 
     async def get_device_info(self) -> DeviceInfo:
-        return DeviceInfo(model="B70/1DCHP", serial=SERIAL, module_fw="0.72.033",
+        return DeviceInfo(model="B70/1DCHP", serial=self.serial, module_fw="0.72.033",
                           control_unit_fw="P3.00", alarm_state=0, maneuvers=1304)
 
     async def get_gate_status(self, leaf: int = 1) -> GateStatus:

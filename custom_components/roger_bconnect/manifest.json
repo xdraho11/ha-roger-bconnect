@@ -8,7 +8,7 @@
   "documentation": "https://github.com/xdraho11/ha-roger-bconnect",
   "integration_type": "device",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/xdraho11/ha-roger-bconnect/issues",
   "requirements": [],
-  "version": "0.2.0",
-  "issue_tracker": "https://github.com/xdraho11/ha-roger-bconnect/issues"
+  "version": "0.3.0"
 }

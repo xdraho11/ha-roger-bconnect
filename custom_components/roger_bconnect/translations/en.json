@@ -11,6 +11,25 @@
           "host": "IP address of the B74/BConnect module",
           "pin": "Optional. Without PIN only gate control and basic state are available; with PIN also inputs (photocell), alarms and event log."
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Roger BConnect",
+        "description": "Change the address or PIN of the BConnect module. Leave PIN empty to use the gate without administrator data.",
+        "data": {
+          "host": "Host",
+          "pin": "PIN (optional)"
+        },
+        "data_description": {
+          "host": "IP address of the B74/BConnect module",
+          "pin": "Optional. Without PIN only gate control and basic state are available."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Enter the PIN again",
+        "description": "The BConnect module of {name} rejected the stored PIN. Enter the current administrator PIN, or leave it empty to continue without administrator data.",
+        "data": {
+          "pin": "PIN"
+        }
       }
     },
     "error": {
@@ -18,7 +37,10 @@
       "invalid_auth": "Invalid PIN"
     },
     "abort": {
-      "already_configured": "Device is already configured"
+      "already_configured": "Device is already configured",
+      "reconfigure_successful": "Reconfiguration was successful",
+      "reauth_successful": "Re-authentication was successful",
+      "wrong_device": "This address belongs to a different BConnect module"
     }
   },
   "entity": {

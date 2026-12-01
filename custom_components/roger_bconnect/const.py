@@ -19,3 +19,6 @@ EVENT_TYPE = f"{DOMAIN}_event"
 MOVE_POLL_SECONDS = 0.5
 MOVE_TIMEOUT_SECONDS = 150  # full stroke ~95 s
 MOVE_START_GRACE_SECONDS = 3  # gate starts moving within ~0.6 s
+
+# Consecutive admin login rejections before Home Assistant asks for a new PIN.
+AUTH_FAILURES_BEFORE_REAUTH = 3

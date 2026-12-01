@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- post -->
+  <rect x="206" y="92" width="26" height="128" rx="5" fill="#37474F"/>
+  <!-- rail -->
+  <rect x="12" y="214" width="232" height="12" rx="6" fill="#37474F"/>
+  <!-- gate leaf -->
+  <g stroke="#1E88E5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="22" y="104" width="168" height="94" rx="8" stroke-width="12"/>
+    <path d="M56 104v94M90 104v94M124 104v94M158 104v94" stroke-width="9"/>
+  </g>
+  <!-- wheels -->
+  <circle cx="52" cy="206" r="10" fill="#37474F"/>
+  <circle cx="160" cy="206" r="10" fill="#37474F"/>
+  <!-- wireless signal -->
+  <g stroke="#43A047" stroke-width="11" stroke-linecap="round" fill="none">
+    <path d="M196 62a24 24 0 0 1 36 0"/>
+    <path d="M178 42a50 50 0 0 1 72 0"/>
+  </g>
+  <circle cx="214" cy="80" r="8" fill="#43A047"/>
+</svg>

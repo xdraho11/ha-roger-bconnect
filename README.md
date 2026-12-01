@@ -1,4 +1,10 @@
+<img src="docs/icon.svg" alt="" width="96" align="right">
+
 # Roger Technology BConnect for Home Assistant
+
+[![Validate](https://github.com/xdraho11/ha-roger-bconnect/actions/workflows/validate.yml/badge.svg)](https://github.com/xdraho11/ha-roger-bconnect/actions/workflows/validate.yml)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Local-polling Home Assistant integration for gate operators by **Roger Technology** controlled through the **B74/BConnect** Wi-Fi/LAN module.
 
@@ -16,7 +22,7 @@ No cloud, no extra hardware: the integration talks to the module's built-in web 
 - [Automation examples](#automation-examples)
 - [Installation](#installation) · [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting) · [Limitations](#limitations) · [Security note](#security-note)
-- [Development](#development) · [Changelog](CHANGELOG.md)
+- [Development](#development) · [Changelog](CHANGELOG.md) · [License](#license)
 
 ## Access levels (PIN)
 The module has two interfaces:
@@ -26,7 +32,7 @@ The module has two interfaces:
 | Control | not required | gate state, position, commands, power supply, manoeuvre counter, alarm flag |
 | Administrator | required | safety inputs (photocells, …), alarm names, event log, motor diagnostics |
 
-The PIN is **optional** in the integration. Without it you get gate control and basic state; with it also everything from the administrator interface. If admin data cannot be read (wrong PIN, timeout), gate control keeps working and only the admin entities become unavailable.
+The PIN is **optional** in the integration. Without it you get gate control and basic state; with it also everything from the administrator interface. If admin data cannot be read (wrong PIN, timeout), gate control keeps working and only the admin entities become unavailable. When the module rejects the stored PIN repeatedly, Home Assistant shows a *re-authentication* request where you can enter the new PIN (or leave it empty to continue without admin data).
 
 ## What the integration exposes
 One device per gate, named after the control unit (e.g. *Roger B70/1DCHP*). Entity names below are the English ones (Czech translation included).
@@ -148,6 +154,8 @@ actions:
 1. HACS → ⋮ → **Custom repositories** → add `https://github.com/xdraho11/ha-roger-bconnect`, type **Integration**
 2. Install **Roger Technology BConnect**, restart Home Assistant
 
+The integration icon is shown on Home Assistant 2026.3 and newer.
+
 ### Manual
 Copy `custom_components/roger_bconnect/` into `<config>/custom_components/` and restart Home Assistant.
 
@@ -157,13 +165,17 @@ Settings → Devices & services → **Add integration** → *Roger Technology BC
 - **Host** – IP address of the BConnect module (give it a DHCP reservation)
 - **PIN** – optional, the PIN of the web administrator interface
 
+To change the address or PIN later: Settings → Devices & services → *Roger Technology BConnect* → ⋮ → **Reconfigure**. The entities and their history are kept; pointing it to a different module is refused.
+
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
 | Entities unavailable, commands fail | The module answers `result: false` when the control unit is in standby/sleep. Check the standby settings of the control unit. |
-| Admin entities unavailable | Wrong PIN, or the PIN was changed – reconfigure the integration. |
+| Admin entities unavailable | Wrong PIN, or the PIN was changed – use the re-authentication prompt or **Reconfigure**. |
 | Slow responses | The module handles one request at a time and its web UI polls every 400 ms – close `management.html` when not needed. |
 | Position / state `unknown` | The controller reports an unknown position – do one full open/close. |
+
+When reporting an issue, attach the diagnostics file (device page → ⋮ → **Download diagnostics**). Host, PIN and serial number are removed from it automatically.
 
 Debug logging:
 ```yaml
@@ -182,6 +194,8 @@ logger:
 By design of the module, the control interface (gate state and **open/close/stop commands**) is available on the LAN **without authentication**. Anyone who can reach the module over the network can move the gate. Put it on an isolated IoT network and allow access to port 80 only from Home Assistant.
 
 ## Development
+The integration is developed in a separate (private) repository together with hardware test tools; this repository receives releases. Pull requests are still welcome.
+
 ```bash
 # client and logic tests – no Home Assistant needed
 python3 -m unittest discover -s tests -v
@@ -193,3 +207,6 @@ uv venv -p 3.13 .venv && uv pip install -p .venv/bin/python -r requirements_test
 
 ## Disclaimer
 Not affiliated with or endorsed by Roger Technology. Use at your own risk – this integration moves a physical gate.
+
+## License
+[MIT](LICENSE)
