@@ -28,6 +28,7 @@ async def async_setup_entry(
     if c.has_admin:
         entities += [
             RogerLastEventSensor(c, "last_event"),
+            RogerLastCommandSensor(c, "last_command"),
             RogerRuntimeSensor(c, "motor_current", "AMP"),
             RogerRuntimeSensor(c, "motor_speed", "RPM"),
         ]
@@ -99,10 +100,42 @@ class RogerLastEventSensor(RogerEntity, SensorEntity):
         e = events[0]
         return {
             "sequence": e.seq,
+            "source": e.source,
             "gate_status": e.status_text,
             "command_inputs": e.command_inputs,
             "safety_inputs": e.safety_inputs,
             "recent": [f"#{x.seq} {x.text} ({x.status_text})" for x in events[:10]],
+        }
+
+
+class RogerLastCommandSensor(RogerEntity, SensorEntity):
+    """Newest command in the log and who sent it (radio, terminal board, BConnect...). Needs PIN."""
+
+    _attr_translation_key = "last_command"
+    _attr_icon = "mdi:remote"
+
+    def _last(self):
+        return next((e for e in self.coordinator.data.events if e.is_command), None)
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.coordinator.data.events)
+
+    @property
+    def native_value(self) -> str | None:
+        e = self._last()
+        return e.text[:255] if e else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        e = self._last()
+        if e is None:
+            return {}
+        return {
+            "sequence": e.seq,
+            "source": e.source,
+            "command": e.value_text,
+            "gate_status": e.status_text,
         }
 
 

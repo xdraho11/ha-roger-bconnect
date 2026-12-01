@@ -84,6 +84,10 @@ Never call these from tooling or integrations:
 
 Writes via `set-register(s)`: 023 password, 029, 035 password activation, 038 wizard, 056 reset logs, 057/058 emergency movement, 059, 201 commands.
 
+## Go to position (not supported by the device)
+There is no "go to position" command. The integration emulates it with OPEN/CLOSE and STOP when `posMot1` reaches the target step.
+Measured on a sliding gate: one step ≈ 6.5–7 s, gate stops within ≤ 0.7 s after STOP (position did not change), first step after leaving the fully open position arrives ~0.5 s after start, last step towards open ~9 s (deceleration). End positions are always reached by running to the limit switch.
+
 ## Firmware quirks
 - `key=033` (managed alarms) returns invalid JSON (unterminated array, truncated strings).
 - Event log timestamps do not match the device clock (date fields are zero).

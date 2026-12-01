@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.cover import CoverDeviceClass, CoverEntity, CoverEntityFeature
+from homeassistant.components.cover import (
+    ATTR_POSITION,
+    CoverDeviceClass,
+    CoverEntity,
+    CoverEntityFeature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -23,7 +28,10 @@ class RogerGateCover(RogerEntity, CoverEntity):
     _attr_name = None
     _attr_device_class = CoverDeviceClass.GATE
     _attr_supported_features = (
-        CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE | CoverEntityFeature.STOP
+        CoverEntityFeature.OPEN
+        | CoverEntityFeature.CLOSE
+        | CoverEntityFeature.STOP
+        | CoverEntityFeature.SET_POSITION
     )
 
     @property
@@ -54,3 +62,8 @@ class RogerGateCover(RogerEntity, CoverEntity):
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
         await self.coordinator.async_send_command(GateCommand.STOP)
+
+    async def async_set_cover_position(self, **kwargs: Any) -> None:
+        """Device has no go-to-position command: OPEN/CLOSE + STOP at the target step
+        (precision 1/15 of travel). 0 % / 100 % run to the limit switch."""
+        await self.coordinator.async_set_position(kwargs[ATTR_POSITION])

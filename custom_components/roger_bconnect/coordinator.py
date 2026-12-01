@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -17,13 +22,20 @@ from .api import (
     GateStatus,
     IOState,
     LogEvent,
+    MovePlan,
     RogerBConnectClient,
     RogerError,
+    new_events,
+    plan_move,
 )
 from .const import (
     DEVICE_INFO_REFRESH,
     DOMAIN,
+    EVENT_TYPE,
     EVENTS_REFRESH,
+    MOVE_POLL_SECONDS,
+    MOVE_START_GRACE_SECONDS,
+    MOVE_TIMEOUT_SECONDS,
     SCAN_INTERVAL_IDLE,
     SCAN_INTERVAL_MOVING,
 )
@@ -45,7 +57,7 @@ class RogerData:
 
 
 class RogerCoordinator(DataUpdateCoordinator[RogerData]):
-    """Polls gate status; faster while the gate moves."""
+    """Polls gate status (faster while moving), drives to positions, fires log events."""
 
     config_entry: RogerConfigEntry
 
@@ -68,10 +80,14 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
         self._info_updated = dt_util.utcnow()
         self._events: list[LogEvent] = []
         self._events_updated = None
+        self._last_event_seq: int | None = None
+        self._move_task: asyncio.Task | None = None
 
     @property
     def has_admin(self) -> bool:
         return self.client.has_pin
+
+    # ------------------------------------------------------------------ polling
 
     async def _async_update_data(self) -> RogerData:
         now = dt_util.utcnow()
@@ -100,11 +116,42 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
             if self._events_updated is None or now - self._events_updated >= EVENTS_REFRESH:
                 self._events = await self.client.get_events()
                 self._events_updated = now
+                self._fire_new_events(self._events)
             data.events = self._events
         except RogerError as err:
             _LOGGER.debug("Admin data unavailable: %s", err)
 
-    async def async_send_command(self, command: GateCommand) -> None:
+    # ------------------------------------------------------------------ log events
+
+    def _fire_new_events(self, events: list[LogEvent]) -> None:
+        fresh, self._last_event_seq = new_events(events, self._last_event_seq)
+        if not fresh:
+            return
+        base = {
+            "config_entry_id": self.config_entry.entry_id,
+            "device_id": self._device_id(),
+            "entity_id": self._cover_entity_id(),
+            "name": self.config_entry.title,
+        }
+        for ev in fresh:
+            self.hass.bus.async_fire(EVENT_TYPE, {**base, **ev.as_dict()})
+
+    def _device_id(self) -> str | None:
+        device = dr.async_get(self.hass).async_get_device(
+            identifiers={(DOMAIN, self.config_entry.unique_id)}
+        )
+        return device.id if device else None
+
+    def _cover_entity_id(self) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id(
+            "cover", DOMAIN, f"{self.config_entry.unique_id}_gate"
+        )
+
+    # ------------------------------------------------------------------ commands
+
+    async def async_send_command(self, command: GateCommand, *, cancel_move: bool = True) -> None:
+        if cancel_move:
+            await self.async_cancel_move()
         try:
             await self.client.send_command(command)
         except RogerError as err:
@@ -113,3 +160,65 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
         self.update_interval = SCAN_INTERVAL_MOVING
         self._events_updated = None  # pick up the new log entry soon
         await self.async_request_refresh()
+
+    # ------------------------------------------------------------------ position drive
+
+    async def async_cancel_move(self) -> None:
+        task, self._move_task = self._move_task, None
+        if task and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def async_set_position(self, percent_open: int) -> None:
+        """Drive to a position: OPEN/CLOSE, then STOP when the target step is reached.
+
+        Fully open/closed targets run to the limit switch (no STOP).
+        """
+        await self.async_cancel_move()
+        try:
+            status = await self.client.get_gate_status()
+            plan = plan_move(status, percent_open)
+        except RogerError as err:
+            raise HomeAssistantError(f"Cannot move gate: {err}") from err
+        if plan is None:
+            return
+        await self.async_send_command(plan.command, cancel_move=False)
+        if plan.stop_at_target:
+            self._move_task = self.config_entry.async_create_background_task(
+                self.hass, self._run_move(plan), f"{DOMAIN} move to {plan.target_raw}"
+            )
+
+    async def _run_move(self, plan: MovePlan) -> None:
+        start = time.monotonic()
+        try:
+            while True:
+                await asyncio.sleep(MOVE_POLL_SECONDS)
+                elapsed = time.monotonic() - start
+                status = await self.client.get_gate_status()
+                if self.data is not None:
+                    self.async_set_updated_data(replace(self.data, status=status))
+
+                if plan.reached(status.raw_position) and (
+                    plan.moving_as_planned(status.action) or elapsed < MOVE_START_GRACE_SECONDS
+                ):
+                    _LOGGER.debug("Target %s reached (pos %s), STOP", plan.target_raw, status.raw_position)
+                    await self.client.send_command(GateCommand.STOP)
+                    break
+                if elapsed > MOVE_START_GRACE_SECONDS and not plan.moving_as_planned(status.action):
+                    # Stopped or reversed by itself (photocell, obstacle, other command): leave it.
+                    _LOGGER.info("Gate no longer moving as planned (%s), move aborted", status.action.name)
+                    break
+                if elapsed > MOVE_TIMEOUT_SECONDS:
+                    _LOGGER.warning("Move timeout, sending STOP")
+                    await self.client.send_command(GateCommand.STOP)
+                    break
+        except RogerError as err:
+            _LOGGER.error("Move to position failed: %s – sending STOP", err)
+            with contextlib.suppress(RogerError):
+                await self.client.send_command(GateCommand.STOP)
+        finally:
+            if self._move_task is asyncio.current_task():
+                self._move_task = None
+            self._events_updated = None
+            await self.async_request_refresh()

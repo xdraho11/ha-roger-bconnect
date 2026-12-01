@@ -95,6 +95,9 @@
       },
       "motor_speed": {
         "name": "Motor speed"
+      },
+      "last_command": {
+        "name": "Last command"
       }
     }
   }

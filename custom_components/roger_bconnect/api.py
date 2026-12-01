@@ -139,6 +139,18 @@ SAFETY_BITS = {
 }
 NO_ALARM = 254
 
+EVENT_SOURCES = {
+    0: "terminal_board",
+    1: "radio",
+    2: "bconnect_local",
+    3: "bconnect_cloud",
+    4: "alarm",
+    5: "alarm",
+    6: "safety",
+    7: "mode_change",
+}
+COMMAND_EVENT_TYPES = (0, 1, 2, 3)
+
 
 def _bits(value: int, table: dict[int, str]) -> list[str]:
     return [name for bit, name in table.items() if value & bit]
@@ -322,6 +334,30 @@ class LogEvent:
         return EVENT_STATUS.get(self.status, str(self.status))
 
     @property
+    def source(self) -> str:
+        """Who/what caused the event: radio, terminal_board, bconnect_local, ..."""
+        return EVENT_SOURCES.get(self.type, "unknown")
+
+    @property
+    def is_command(self) -> bool:
+        return self.type in COMMAND_EVENT_TYPES
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "seq": self.seq,
+            "type": self.type,
+            "type_text": self.type_text,
+            "value": self.value,
+            "value_text": self.value_text,
+            "text": self.text,
+            "source": self.source,
+            "status": self.status,
+            "status_text": self.status_text,
+            "command_inputs": self.command_inputs,
+            "safety_inputs": self.safety_inputs,
+        }
+
+    @property
     def command_inputs(self) -> list[str]:
         return _bits(self.commands, CMD_BITS)
 
@@ -340,6 +376,69 @@ def parse_events(data: dict[str, Any]) -> list[LogEvent]:
     """Events newest first; empty slots (value 0) skipped like the web UI."""
     events = [LogEvent.from_row(e) for e in data.get("events") or [] if len(e) >= 8 and e[6] != 0]
     return sorted(events, key=lambda ev: ev.seq, reverse=True)
+
+
+def new_events(events: list[LogEvent], last_seq: int | None) -> tuple[list[LogEvent], int | None]:
+    """Return (events newer than ``last_seq`` oldest first, new last_seq).
+
+    First call (``last_seq`` None) only sets the baseline. If the sequence goes
+    backwards (log reset), the baseline is reset without reporting anything.
+    """
+    if not events:
+        return [], last_seq
+    newest = max(e.seq for e in events)
+    if last_seq is None or newest < last_seq:
+        return [], newest
+    fresh = sorted((e for e in events if e.seq > last_seq), key=lambda e: e.seq)
+    return fresh, newest
+
+
+# --- Position drive (device has no "go to position" command) ---
+
+
+def position_to_raw(percent_open: float) -> int:
+    """HA position (0 closed .. 100 open) -> device posMot (0 open .. 15 closed), half up."""
+    pct = min(max(percent_open, 0), 100)
+    return int((100 - pct) * POSITION_MAX / 100 + 0.5)
+
+
+@dataclass(slots=True, frozen=True)
+class MovePlan:
+    command: GateCommand
+    target_raw: int
+    stop_at_target: bool  # False for end positions: let the gate run to the limit switch
+
+    @property
+    def closing(self) -> bool:
+        return self.command == GateCommand.CLOSE
+
+    def reached(self, raw_position: int | None) -> bool:
+        if raw_position is None:
+            return False
+        return raw_position >= self.target_raw if self.closing else raw_position <= self.target_raw
+
+    def moving_as_planned(self, action: GateAction) -> bool:
+        return action == (GateAction.CLOSING if self.closing else GateAction.OPENING)
+
+
+def plan_move(status: GateStatus, percent_open: float) -> MovePlan | None:
+    """Plan OPEN/CLOSE (+ STOP at target). None = nothing to do.
+
+    Fully open/closed targets never use STOP – the gate runs to its limit switch.
+    """
+    target = position_to_raw(percent_open)
+    if target == 0:
+        return None if status.action == GateAction.OPEN else MovePlan(GateCommand.OPEN, 0, False)
+    if target == POSITION_MAX:
+        if status.action == GateAction.CLOSED:
+            return None
+        return MovePlan(GateCommand.CLOSE, POSITION_MAX, False)
+    if status.unknown_position or status.raw_position is None:
+        raise RogerCommandError("Gate position unknown – run a full open/close first")
+    if status.raw_position == target and not status.is_moving:
+        return None
+    command = GateCommand.CLOSE if target > status.raw_position else GateCommand.OPEN
+    return MovePlan(command, target, True)
 
 
 _SCALE = {1: 10, 2: 100, 3: 1000}

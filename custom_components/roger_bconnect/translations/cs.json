@@ -95,6 +95,9 @@
       },
       "motor_speed": {
         "name": "Otáčky motoru"
+      },
+      "last_command": {
+        "name": "Poslední příkaz"
       }
     }
   }
