@@ -1,0 +1,101 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Roger BConnect",
+        "data": {
+          "host": "Adresa",
+          "pin": "PIN (volitelné)"
+        },
+        "data_description": {
+          "host": "IP adresa modulu B74/BConnect",
+          "pin": "Volitelné. Bez PINu jen ovládání brány a základní stav; s PINem i vstupy (fotobuňka), alarmy a log událostí."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nepodařilo se připojit",
+      "invalid_auth": "Neplatný PIN"
+    },
+    "abort": {
+      "already_configured": "Zařízení je již nastaveno"
+    }
+  },
+  "entity": {
+    "button": {
+      "pedestrian": {
+        "name": "Pěší průchod"
+      },
+      "light": {
+        "name": "Světlo"
+      }
+    },
+    "binary_sensor": {
+      "alarm": {
+        "name": "Alarm"
+      },
+      "input_st": {
+        "name": "Vstup STOP"
+      },
+      "input_ft1": {
+        "name": "Fotobuňka FT1"
+      },
+      "input_ft2": {
+        "name": "Fotobuňka FT2"
+      },
+      "input_cos1": {
+        "name": "Bezpečnostní lišta COS1"
+      },
+      "input_cos2": {
+        "name": "Bezpečnostní lišta COS2"
+      },
+      "input_sb": {
+        "name": "Ruční odblokování"
+      },
+      "input_fa": {
+        "name": "Koncový spínač otevřeno"
+      },
+      "input_fc": {
+        "name": "Koncový spínač zavřeno"
+      }
+    },
+    "sensor": {
+      "power": {
+        "name": "Napájení",
+        "state": {
+          "mains": "Síť",
+          "battery": "Baterie",
+          "low_battery": "Slabá baterie",
+          "exhausted_battery": "Vybitá baterie"
+        }
+      },
+      "gate_state": {
+        "name": "Stav brány",
+        "state": {
+          "none": "Žádný",
+          "opening": "Otevírá se",
+          "stopped_opening": "Zastaveno",
+          "closing": "Zavírá se",
+          "stopped_closing": "Zastaveno",
+          "open": "Otevřeno",
+          "closed": "Zavřeno",
+          "unblocked": "Odblokováno",
+          "unknown": "Neznámý"
+        }
+      },
+      "maneuvers": {
+        "name": "Počet manévrů",
+        "unit_of_measurement": "manévrů"
+      },
+      "last_event": {
+        "name": "Poslední událost"
+      },
+      "motor_current": {
+        "name": "Proud motoru"
+      },
+      "motor_speed": {
+        "name": "Otáčky motoru"
+      }
+    }
+  }
+}

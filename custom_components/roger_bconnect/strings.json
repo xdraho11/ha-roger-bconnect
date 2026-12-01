@@ -1,0 +1,101 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Roger BConnect",
+        "data": {
+          "host": "Host",
+          "pin": "PIN (optional)"
+        },
+        "data_description": {
+          "host": "IP address of the B74/BConnect module",
+          "pin": "Optional. Without PIN only gate control and basic state are available; with PIN also inputs (photocell), alarms and event log."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Invalid PIN"
+    },
+    "abort": {
+      "already_configured": "Device is already configured"
+    }
+  },
+  "entity": {
+    "button": {
+      "pedestrian": {
+        "name": "Pedestrian"
+      },
+      "light": {
+        "name": "Light"
+      }
+    },
+    "binary_sensor": {
+      "alarm": {
+        "name": "Alarm"
+      },
+      "input_st": {
+        "name": "Stop input"
+      },
+      "input_ft1": {
+        "name": "Photocell FT1"
+      },
+      "input_ft2": {
+        "name": "Photocell FT2"
+      },
+      "input_cos1": {
+        "name": "Safety edge COS1"
+      },
+      "input_cos2": {
+        "name": "Safety edge COS2"
+      },
+      "input_sb": {
+        "name": "Manual release"
+      },
+      "input_fa": {
+        "name": "Open limit switch"
+      },
+      "input_fc": {
+        "name": "Closed limit switch"
+      }
+    },
+    "sensor": {
+      "power": {
+        "name": "Power supply",
+        "state": {
+          "mains": "Mains",
+          "battery": "Battery",
+          "low_battery": "Low battery",
+          "exhausted_battery": "Exhausted battery"
+        }
+      },
+      "gate_state": {
+        "name": "Gate state",
+        "state": {
+          "none": "None",
+          "opening": "Opening",
+          "stopped_opening": "Stopped",
+          "closing": "Closing",
+          "stopped_closing": "Stopped",
+          "open": "Open",
+          "closed": "Closed",
+          "unblocked": "Unblocked",
+          "unknown": "Unknown"
+        }
+      },
+      "maneuvers": {
+        "name": "Manoeuvres",
+        "unit_of_measurement": "manoeuvres"
+      },
+      "last_event": {
+        "name": "Last event"
+      },
+      "motor_current": {
+        "name": "Motor current"
+      },
+      "motor_speed": {
+        "name": "Motor speed"
+      }
+    }
+  }
+}

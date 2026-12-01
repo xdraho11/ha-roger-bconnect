@@ -1,0 +1,14 @@
+{
+  "domain": "roger_bconnect",
+  "name": "Roger Technology BConnect",
+  "codeowners": [
+    "@xdraho11"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/xdraho11/ha-roger-bconnect",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "version": "0.1.0",
+  "issue_tracker": "https://github.com/xdraho11/ha-roger-bconnect/issues"
+}

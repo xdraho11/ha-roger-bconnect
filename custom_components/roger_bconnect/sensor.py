@@ -1,0 +1,134 @@
+"""Sensors for Roger BConnect."""
+
+from __future__ import annotations
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import EntityCategory, UnitOfElectricCurrent
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .api import GateAction, PowerStatus
+from .coordinator import RogerConfigEntry
+from .entity import RogerEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: RogerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    c = entry.runtime_data
+    entities: list[SensorEntity] = [
+        RogerPowerSensor(c, "power"),
+        RogerGateStateSensor(c, "gate_state"),
+        RogerManeuversSensor(c, "maneuvers"),
+    ]
+    if c.has_admin:
+        entities += [
+            RogerLastEventSensor(c, "last_event"),
+            RogerRuntimeSensor(c, "motor_current", "AMP"),
+            RogerRuntimeSensor(c, "motor_speed", "RPM"),
+        ]
+    async_add_entities(entities)
+
+
+class RogerPowerSensor(RogerEntity, SensorEntity):
+    _attr_translation_key = "power"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [p.name.lower() for p in PowerStatus]
+    _attr_icon = "mdi:power-plug-battery"
+
+    @property
+    def native_value(self) -> str | None:
+        p = self.coordinator.data.status.power
+        return p.name.lower() if p is not None else None
+
+
+class RogerGateStateSensor(RogerEntity, SensorEntity):
+    """Detailed controller state (incl. stopped / unblocked) for automations."""
+
+    _attr_translation_key = "gate_state"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [a.name.lower() for a in GateAction]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.data.status.action.name.lower()
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        s = self.coordinator.data.status
+        return {"raw_action": s.raw_action, "raw_position": s.raw_position}
+
+
+class RogerManeuversSensor(RogerEntity, SensorEntity):
+    """Total number of manoeuvres (``key=001`` cntrs[0])."""
+
+    _attr_translation_key = "maneuvers"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:counter"
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.info.maneuvers
+
+
+class RogerLastEventSensor(RogerEntity, SensorEntity):
+    """Newest entry of the controller event log (needs PIN)."""
+
+    _attr_translation_key = "last_event"
+    _attr_icon = "mdi:history"
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.coordinator.data.events)
+
+    @property
+    def native_value(self) -> str | None:
+        events = self.coordinator.data.events
+        return events[0].text[:255] if events else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        events = self.coordinator.data.events
+        if not events:
+            return {}
+        e = events[0]
+        return {
+            "sequence": e.seq,
+            "gate_status": e.status_text,
+            "command_inputs": e.command_inputs,
+            "safety_inputs": e.safety_inputs,
+            "recent": [f"#{x.seq} {x.text} ({x.status_text})" for x in events[:10]],
+        }
+
+
+class RogerRuntimeSensor(RogerEntity, SensorEntity):
+    """Motor runtime value (``key=017``); 0 while the gate is idle. Needs PIN."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator, key: str, runtime_name: str) -> None:
+        super().__init__(coordinator, key)
+        self._runtime_name = runtime_name
+        self._attr_translation_key = key
+        if runtime_name == "AMP":
+            self._attr_device_class = SensorDeviceClass.CURRENT
+            self._attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+        else:
+            self._attr_native_unit_of_measurement = "rpm"
+            self._attr_icon = "mdi:speedometer"
+
+    @property
+    def native_value(self) -> float | None:
+        data = self.coordinator.data
+        if not data.status.is_moving:
+            return 0
+        if data.runtime is None:
+            return None
+        return data.runtime.get(self._runtime_name)

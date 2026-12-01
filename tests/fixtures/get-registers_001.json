@@ -1,0 +1,76 @@
+{
+  "key": 1,
+  "full": true,
+  "idModel": 23,
+  "password": "00000000",
+  "pwdStored": 0,
+  "localWeb": true,
+  "ass": [
+    1,
+    0,
+    0
+  ],
+  "cntrs": [
+    1300,
+    16,
+    9,
+    16
+  ],
+  "alrs": 0,
+  "auth": 0,
+  "maintenance": [
+    0,
+    0
+  ],
+  "flags": [
+    0,
+    1,
+    0,
+    0
+  ],
+  "light": 255,
+  "info": [
+    "P3.00",
+    "04",
+    76,
+    2,
+    1,
+    0,
+    4
+  ],
+  "clk": [
+    2026,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0
+  ],
+  "tzo": 1,
+  "wifiFw": "0.72.033",
+  "model": "B70/1DCHP",
+  "serial": "0000000000000000",
+  "wizard": [
+    true,
+    false,
+    true
+  ],
+  "security": [
+    "STOP",
+    "COS1",
+    "COS2",
+    "FT1",
+    "FT2",
+    "FC1",
+    "FC2",
+    "SBL"
+  ],
+  "commands": [
+    "OPEN",
+    "CLOSE",
+    "STEP BY STEP",
+    "PEDESTRIAN",
+    "CLOCK"
+  ]
+}
