@@ -19,21 +19,29 @@ from .entity import RogerEntity
 
 _LOGGER = logging.getLogger(__name__)
 
-STATE_NOT_APPLICABLE = 2
+# Input LED in the web UI: 0 green (idle), 1 red (interrupted), 2 yellow. Limit
+# switches report 2 while engaged (gate at the end position).
+ACTIVE_STATES = frozenset({1})
+LIMIT_SWITCH_ACTIVE_STATES = frozenset({1, 2})
 
 
 @dataclass(frozen=True, kw_only=True)
 class SafetyInputDescription(BinarySensorEntityDescription):
     input_name: str
+    active_states: frozenset[int] = ACTIVE_STATES
 
 
 SAFETY_INPUTS = {
     "ST": SafetyInputDescription(key="input_st", translation_key="input_st", input_name="ST",
                                  device_class=BinarySensorDeviceClass.SAFETY),
+    # Polled every 5 s, so short interruptions are missed: the passage event/counter
+    # (from the controller log) is the reliable source. Disabled by default.
     "FT1": SafetyInputDescription(key="input_ft1", translation_key="input_ft1", input_name="FT1",
-                                  device_class=BinarySensorDeviceClass.OCCUPANCY),
+                                  device_class=BinarySensorDeviceClass.OCCUPANCY,
+                                  entity_registry_enabled_default=False),
     "FT2": SafetyInputDescription(key="input_ft2", translation_key="input_ft2", input_name="FT2",
-                                  device_class=BinarySensorDeviceClass.OCCUPANCY),
+                                  device_class=BinarySensorDeviceClass.OCCUPANCY,
+                                  entity_registry_enabled_default=False),
     "COS1": SafetyInputDescription(key="input_cos1", translation_key="input_cos1", input_name="COS1",
                                    device_class=BinarySensorDeviceClass.SAFETY),
     "COS2": SafetyInputDescription(key="input_cos2", translation_key="input_cos2", input_name="COS2",
@@ -42,9 +50,11 @@ SAFETY_INPUTS = {
     "SB": SafetyInputDescription(key="input_sb", translation_key="input_sb", input_name="SB",
                                  device_class=BinarySensorDeviceClass.LOCK),
     "FA": SafetyInputDescription(key="input_fa", translation_key="input_fa", input_name="FA",
-                                 entity_category=EntityCategory.DIAGNOSTIC),
+                                 entity_category=EntityCategory.DIAGNOSTIC,
+                                 active_states=LIMIT_SWITCH_ACTIVE_STATES),
     "FC": SafetyInputDescription(key="input_fc", translation_key="input_fc", input_name="FC",
-                                 entity_category=EntityCategory.DIAGNOSTIC),
+                                 entity_category=EntityCategory.DIAGNOSTIC,
+                                 active_states=LIMIT_SWITCH_ACTIVE_STATES),
 }
 
 
@@ -60,7 +70,9 @@ async def async_setup_entry(
         else:
             for name, inp in io.safety.items():
                 desc = SAFETY_INPUTS.get(name)
-                if desc and inp.enabled and inp.raw_state != STATE_NOT_APPLICABLE:
+                # Decide by configuration only: the momentary state (e.g. an engaged
+                # limit switch at startup) must not drop the entity.
+                if desc and inp.enabled:
                     entities.append(RogerSafetyInputSensor(coordinator, desc))
     async_add_entities(entities)
 
@@ -101,4 +113,4 @@ class RogerSafetyInputSensor(RogerEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         inp = self.coordinator.data.io.safety.get(self.entity_description.input_name)
-        return inp.active if inp else None
+        return inp.raw_state in self.entity_description.active_states if inp else None

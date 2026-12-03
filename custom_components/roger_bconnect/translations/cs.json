@@ -120,6 +120,22 @@
       },
       "last_command": {
         "name": "Poslední příkaz"
+      },
+      "passages": {
+        "name": "Počet průjezdů",
+        "unit_of_measurement": "průjezdů"
+      }
+    },
+    "event": {
+      "passage": {
+        "name": "Průjezd",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "passage": "Průjezd"
+            }
+          }
+        }
       }
     }
   }

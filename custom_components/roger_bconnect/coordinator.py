@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -34,12 +35,14 @@ from .const import (
     DEVICE_INFO_REFRESH,
     DOMAIN,
     EVENT_TYPE,
+    EVENT_TYPE_ROUTINE,
     EVENTS_REFRESH,
     MOVE_POLL_SECONDS,
     MOVE_START_GRACE_SECONDS,
     MOVE_TIMEOUT_SECONDS,
     SCAN_INTERVAL_IDLE,
     SCAN_INTERVAL_MOVING,
+    SIGNAL_PASSAGE,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,12 +149,25 @@ class RogerCoordinator(DataUpdateCoordinator[RogerData]):
             "name": self.config_entry.title,
         }
         for ev in fresh:
-            self.hass.bus.async_fire(EVENT_TYPE, {**base, **ev.as_dict()})
+            event_type = EVENT_TYPE_ROUTINE if ev.is_routine else EVENT_TYPE
+            self.hass.bus.async_fire(event_type, {**base, **ev.as_dict()})
+
+        # No timestamps in the log: all photocell activations of one read = one passage.
+        activations = sum(ev.is_photocell for ev in fresh)
+        if activations:
+            async_dispatcher_send(
+                self.hass, SIGNAL_PASSAGE.format(self.config_entry.entry_id), activations
+            )
 
     def _device_id(self) -> str | None:
-        device = dr.async_get(self.hass).async_get_device(
-            identifiers={(DOMAIN, self.config_entry.unique_id)}
-        )
+        registry = dr.async_get(self.hass)
+        identifier = (DOMAIN, self.config_entry.unique_id)
+        if hasattr(registry, "async_get_device_by_identifier"):  # HA 2026.x+
+            device = registry.async_get_device_by_identifier(
+                identifier, self.config_entry.entry_id
+            )
+        else:
+            device = registry.async_get_device(identifiers={identifier})
         return device.id if device else None
 
     def _cover_entity_id(self) -> str | None:

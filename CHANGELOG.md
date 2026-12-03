@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] – 2026-12-03
+### Added
+- **Passage** event entity and **Passages** counter (PIN required): photocell (FT1/FT2) interruptions from the controller log, counted once per log read (~5 s), so a car with a trailer or a person lingering in the beam counts once. The event carries `activations` (interruptions in that read). The counter is kept by Home Assistant and survives restarts.
+
+### Changed
+- Photocell and limit switch activations (FT1, FT2, FCA, FCC) are fired as **`roger_bconnect_routine_event`** and no longer appear in the logbook. Commands, alarms, mode changes and other safety events stay on `roger_bconnect_event`. Automations triggered by `roger_bconnect_event` with a photocell or limit switch must switch to the new event type (or use the *Passage* entity).
+- Event log is read every ~5 s (was 10 s).
+- Photocell binary sensors are disabled by default for new installations: polled every 5 s they miss short interruptions. Existing entities keep their setting.
+
+### Fixed
+- Limit switches: an engaged switch (gate at the end position) now shows *on*; previously it was always *off*, and a switch engaged at startup (e.g. *Closed limit switch* on a closed gate) was not created and stayed unavailable.
+- Deprecation warning about `device_registry.async_get_device` on Home Assistant 2026.x.
+
 ## [0.3.0] – 2026-12-01
 ### Added
 - **Reconfigure**: change host and PIN without removing the integration (refused for a different module).

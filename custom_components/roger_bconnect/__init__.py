@@ -10,7 +10,13 @@ from .api import RogerBConnectClient, RogerError
 from .const import CONF_PIN
 from .coordinator import RogerConfigEntry, RogerCoordinator
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.COVER, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.COVER,
+    Platform.EVENT,
+    Platform.SENSOR,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: RogerConfigEntry) -> bool:

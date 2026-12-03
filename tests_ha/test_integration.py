@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -9,14 +10,22 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.roger_bconnect.api import GateCommand
-from custom_components.roger_bconnect.const import CONF_PIN, DOMAIN, EVENT_TYPE
+from custom_components.roger_bconnect.const import CONF_PIN, DOMAIN, EVENT_TYPE, EVENT_TYPE_ROUTINE
 
 from .conftest import SERIAL, FakeGate
 
 COVER = "cover.roger_b70_1dchp"
+FT1 = "binary_sensor.roger_b70_1dchp_photocell_ft1"
+PASSAGES = "sensor.roger_b70_1dchp_passages"
+PASSAGE_EVENT = "event.roger_b70_1dchp_passage"
 
 
 async def setup(hass: HomeAssistant, pin: str | None = None) -> FakeGate:
@@ -34,6 +43,17 @@ def entity_ids(hass: HomeAssistant) -> set[str]:
     return set(hass.states.async_entity_ids())
 
 
+def registered(hass: HomeAssistant, entity_id: str) -> bool:
+    return er.async_get(hass).async_get(entity_id) is not None
+
+
+async def read_log(hass: HomeAssistant) -> None:
+    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    coordinator._events_updated = None
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
 async def test_without_pin_only_control_entities(hass: HomeAssistant) -> None:
     await setup(hass)
     ids = entity_ids(hass)
@@ -49,9 +69,14 @@ async def test_without_pin_only_control_entities(hass: HomeAssistant) -> None:
 async def test_with_pin_admin_entities(hass: HomeAssistant) -> None:
     await setup(hass, pin="1111")
     ids = entity_ids(hass)
-    assert "binary_sensor.roger_b70_1dchp_photocell_ft1" in ids
-    assert "binary_sensor.roger_b70_1dchp_photocell_ft2" not in ids  # disabled input
-    assert "binary_sensor.roger_b70_1dchp_open_limit_switch" not in ids  # n/a input
+    assert registered(hass, FT1)
+    assert FT1 not in ids  # polled photocell: disabled by default
+    assert not registered(hass, "binary_sensor.roger_b70_1dchp_photocell_ft2")  # disabled input
+    # Limit switch state 2 = engaged: entity exists and is on.
+    assert hass.states.get("binary_sensor.roger_b70_1dchp_open_limit_switch").state == "on"
+    assert hass.states.get("binary_sensor.roger_b70_1dchp_closed_limit_switch").state == "off"
+    assert hass.states.get(PASSAGES).state == "0"
+    assert PASSAGE_EVENT in ids
     assert hass.states.get("sensor.roger_b70_1dchp_last_event").state == "Safety activation: FCA1"
     assert hass.states.get("sensor.roger_b70_1dchp_manoeuvres").state == "1304"
 
@@ -174,7 +199,8 @@ async def test_reconfigure_changes_host_and_pin(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert entry.data == {CONF_HOST: "new.local", CONF_PIN: "1111"}
-    assert "binary_sensor.roger_b70_1dchp_photocell_ft1" in entity_ids(hass)
+    assert registered(hass, FT1)
+    assert PASSAGES in entity_ids(hass)
 
 
 async def test_reconfigure_rejects_other_device(hass: HomeAssistant) -> None:
@@ -233,3 +259,69 @@ async def test_diagnostics_redacted(hass: HomeAssistant) -> None:
     assert diag["device"]["model"] == "B70/1DCHP"
     assert diag["status"]["raw_position"] == 0
     assert diag["io"]["safety"]["FT1"]["enabled"] is True
+
+
+async def test_limit_switch_engaged_at_startup_still_created(hass: HomeAssistant) -> None:
+    gate = FakeGate(pin="1111")
+    original = gate.get_io
+
+    async def closed_io():
+        io = await original()
+        fa, fc = io.safety["FA"], io.safety["FC"]
+        io.safety["FA"] = replace(fa, raw_state=0)
+        io.safety["FC"] = replace(fc, raw_state=2)
+        return io
+
+    gate.get_io = closed_io
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=SERIAL, title="Roger B70/1DCHP",
+                            data={CONF_HOST: "gate.local", CONF_PIN: "1111"})
+    entry.add_to_hass(hass)
+    with patch("custom_components.roger_bconnect.RogerBConnectClient", return_value=gate):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.roger_b70_1dchp_closed_limit_switch").state == "on"
+    assert hass.states.get("binary_sensor.roger_b70_1dchp_open_limit_switch").state == "off"
+
+
+async def test_photocell_passage_counted_once_per_log_read(hass: HomeAssistant) -> None:
+    gate = await setup(hass, pin="1111")
+    logged = async_capture_events(hass, EVENT_TYPE)
+    routine = async_capture_events(hass, EVENT_TYPE_ROUTINE)
+
+    # One read: FT1, FCA1, FT1 (e.g. car with trailer) -> one passage, 2 activations.
+    gate.add_event(type_=6, value=5)
+    gate.add_event(type_=6, value=7)
+    gate.add_event(type_=6, value=5)
+    await read_log(hass)
+    assert hass.states.get(PASSAGES).state == "1"
+    event = hass.states.get(PASSAGE_EVENT)
+    assert event.attributes["event_type"] == "passage"
+    assert event.attributes["activations"] == 2
+    # Routine entries stay off the logbook event type.
+    assert logged == []
+    assert [e.data["value_text"] for e in routine] == ["FT1", "FCA1", "FT1"]
+
+    gate.add_event(type_=6, value=5)
+    await read_log(hass)
+    assert hass.states.get(PASSAGES).state == "2"
+
+    # Commands / other safety events: logbook, no passage.
+    gate.add_event(type_=0, value=4)
+    gate.add_event(type_=6, value=2)  # ST
+    await read_log(hass)
+    assert [e.data["text"] for e in logged] == ["Terminal board command: PP", "Safety activation: ST"]
+    assert hass.states.get(PASSAGES).state == "2"
+
+
+async def test_passages_restored_after_restart(hass: HomeAssistant) -> None:
+    from homeassistant.core import State
+
+    mock_restore_cache_with_extra_data(hass, [(
+        State(PASSAGES, "41"),
+        {"native_value": 41, "native_unit_of_measurement": "passages"},
+    )])
+    gate = await setup(hass, pin="1111")
+    assert hass.states.get(PASSAGES).state == "41"
+    gate.add_event(type_=6, value=5)
+    await read_log(hass)
+    assert hass.states.get(PASSAGES).state == "42"

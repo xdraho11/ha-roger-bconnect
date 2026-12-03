@@ -150,6 +150,12 @@ EVENT_SOURCES = {
     7: "mode_change",
 }
 COMMAND_EVENT_TYPES = (0, 1, 2, 3)
+SAFETY_EVENT_TYPE = 6
+# Photocell interruptions (FT1, FT2): every passage through the gate.
+PHOTOCELL_EVENT_VALUES = frozenset({5, 6})
+# Photocells + limit switches (FCA/FCC follow each photocell activation on an open
+# gate): routine, high-volume entries kept out of the logbook.
+ROUTINE_SAFETY_EVENT_VALUES = frozenset({5, 6, 7, 8, 9, 10})
 
 
 def _bits(value: int, table: dict[int, str]) -> list[str]:
@@ -341,6 +347,15 @@ class LogEvent:
     @property
     def is_command(self) -> bool:
         return self.type in COMMAND_EVENT_TYPES
+
+    @property
+    def is_photocell(self) -> bool:
+        return self.type == SAFETY_EVENT_TYPE and self.value in PHOTOCELL_EVENT_VALUES
+
+    @property
+    def is_routine(self) -> bool:
+        """Photocell / limit switch activation: frequent, not worth a logbook entry."""
+        return self.type == SAFETY_EVENT_TYPE and self.value in ROUTINE_SAFETY_EVENT_VALUES
 
     def as_dict(self) -> dict[str, Any]:
         return {

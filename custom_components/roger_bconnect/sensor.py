@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory, UnitOfElectricCurrent
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import GateAction, PowerStatus
+from .const import SIGNAL_PASSAGE
 from .coordinator import RogerConfigEntry
 from .entity import RogerEntity
 
@@ -29,6 +32,7 @@ async def async_setup_entry(
         entities += [
             RogerLastEventSensor(c, "last_event"),
             RogerLastCommandSensor(c, "last_command"),
+            RogerPassagesSensor(c, "passages"),
             RogerRuntimeSensor(c, "motor_current", "AMP"),
             RogerRuntimeSensor(c, "motor_speed", "RPM"),
         ]
@@ -137,6 +141,44 @@ class RogerLastCommandSensor(RogerEntity, SensorEntity):
             "command": e.value_text,
             "gate_status": e.status_text,
         }
+
+
+class RogerPassagesSensor(RogerEntity, RestoreSensor):
+    """Passages through the gate: photocell interrupted, counted once per log read.
+
+    Kept by Home Assistant (restored on restart); the controller has no such counter.
+    Needs PIN.
+    """
+
+    _attr_translation_key = "passages"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:walk"
+
+    def __init__(self, coordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._count = 0
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, (int, float)):
+            self._count = int(last.native_value)
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_PASSAGE.format(self.coordinator.config_entry.entry_id),
+                self._handle_passage,
+            )
+        )
+
+    @callback
+    def _handle_passage(self, activations: int) -> None:
+        self._count += 1
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> int:
+        return self._count
 
 
 class RogerRuntimeSensor(RogerEntity, SensorEntity):

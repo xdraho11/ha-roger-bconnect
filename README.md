@@ -56,6 +56,7 @@ One device per gate, named after the control unit (e.g. *Roger B70/1DCHP*). Enti
 | **Manoeuvres** | – | total manoeuvre counter (`total_increasing`) | |
 | **Last event** | ✓ | newest controller log entry, e.g. `Safety activation: FT1` | `sequence`, `source`, `gate_status`, `command_inputs`, `safety_inputs`, `recent` (last 10 entries) |
 | **Last command** | ✓ | newest command in the log, e.g. `Radio command: RX1` | `sequence`, `source`, `command`, `gate_status` |
+| **Passages** | ✓ | passages through the photocell (`total_increasing`), see [Passages](#passages) | |
 | **Motor current** *(diagnostic)* | ✓ | A, while the gate moves (0 when idle); *disabled by default* | |
 | **Motor speed** *(diagnostic)* | ✓ | rpm, while the gate moves (0 when idle); *disabled by default* | |
 
@@ -63,7 +64,7 @@ One device per gate, named after the control unit (e.g. *Roger B70/1DCHP*). Enti
 | Entity | PIN | Device class | `on` means |
 |---|---|---|---|
 | **Alarm** | – / ✓ | `problem` | controller reports an alarm; with PIN the attribute `alarms` lists names (e.g. `PROT`) |
-| **Photocell FT1 / FT2** | ✓ | `occupancy` | beam interrupted |
+| **Photocell FT1 / FT2** | ✓ | `occupancy` | beam interrupted; *disabled by default* – polled every 5 s, it misses short interruptions (use *Passage*) |
 | **Stop input** | ✓ | `safety` | STOP input triggered |
 | **Safety edge COS1 / COS2** | ✓ | `safety` | safety edge triggered |
 | **Manual release** | ✓ | `lock` | release system engaged (gate mechanically unlocked) |
@@ -71,12 +72,22 @@ One device per gate, named after the control unit (e.g. *Roger B70/1DCHP*). Enti
 
 Input sensors are created **only for inputs enabled in the control unit** (detected at setup).
 
+### Event
+| Entity | PIN | Event type | Attributes |
+|---|---|---|---|
+| **Passage** | ✓ | `passage` (device class `motion`) | `activations` – photocell interruptions in that log read |
+
+## Passages
+The *Passage* event and the *Passages* counter come from the controller log, not from polling the photocell, so short interruptions (a person walking through) are not missed. The log has no timestamps and is read every ~5 s: all FT1/FT2 interruptions of one read count as **one passage** – a car with a trailer or a person lingering in the beam counts once, two people within the same 5 s count once too.
+
+A photocell cannot tell a car from a person. For daily or weekly totals add a *Utility Meter* helper on the *Passages* sensor. The counter is kept by Home Assistant and survives restarts.
+
 ### Update intervals
 | Data | Interval |
 |---|---|
 | Gate state / position | 5 s idle, 1 s while moving |
 | Inputs and alarms (PIN) | with every state update |
-| Event log (PIN) | 10 s, and right after every command |
+| Event log (PIN) | ~5 s, and right after every command |
 | Device info, manoeuvre counter | 60 s |
 
 The module has no push mechanism – polling is the only option (its own web UI polls every 400 ms).
@@ -97,6 +108,8 @@ The device reports position in 16 steps (0–15) but has **no "go to position" c
 ## Events and logbook
 With a PIN, every **new** entry of the controller event log is fired on the Home Assistant event bus as **`roger_bconnect_event`** and shown in the **Logbook** next to the gate. On startup the current log only sets a baseline – old entries are not replayed.
 
+Routine photocell and limit switch activations (FT1, FT2, FCA, FCC) are frequent – every passage through an open gate logs FT1 followed by FCA1 – so they are fired as **`roger_bconnect_routine_event`** instead (same fields) and stay out of the logbook.
+
 | Field | Example | Description |
 |---|---|---|
 | `text` | `Radio command: RX1` | human readable |
@@ -108,17 +121,17 @@ With a PIN, every **new** entry of the controller event log is fired on the Home
 | `seq` | `66` | log sequence number |
 | `device_id`, `entity_id`, `config_entry_id`, `name` | | the gate device / cover entity |
 
-The controller log has **no usable timestamps** – the Home Assistant event time is when the integration noticed the entry (within ~10 s).
+The controller log has **no usable timestamps** – the Home Assistant event time is when the integration noticed the entry (within ~5 s).
 
 ## Automation examples
 Entity IDs below assume the device name *Roger B70/1DCHP* – yours may differ.
 
-Notify when someone drives through the photocell (fast, uses the binary sensor):
+Notify when someone passes the gate photocell:
 ```yaml
 triggers:
   - trigger: state
-    entity_id: binary_sensor.roger_b70_1dchp_photocell_ft1
-    to: "on"
+    entity_id: event.roger_b70_1dchp_passage
+    not_from: unavailable
 actions:
   - action: notify.notify
     data:

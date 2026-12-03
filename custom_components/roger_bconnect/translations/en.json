@@ -120,6 +120,22 @@
       },
       "last_command": {
         "name": "Last command"
+      },
+      "passages": {
+        "name": "Passages",
+        "unit_of_measurement": "passages"
+      }
+    },
+    "event": {
+      "passage": {
+        "name": "Passage",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "passage": "Passage"
+            }
+          }
+        }
       }
     }
   }
