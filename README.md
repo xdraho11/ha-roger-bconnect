@@ -54,7 +54,7 @@ One device per gate, named after the control unit (e.g. *Roger B70/1DCHP*). Enti
 | **Power supply** | – | `mains`, `battery`, `low_battery`, `exhausted_battery` | |
 | **Gate state** *(diagnostic)* | – | `opening`, `closing`, `open`, `closed`, `stopped_opening`, `stopped_closing`, `unblocked`, `unknown`, `none` | `raw_action`, `raw_position` (device value 0–15) |
 | **Manoeuvres** | – | total manoeuvre counter (`total_increasing`) | |
-| **Last event** | ✓ | newest controller log entry, e.g. `Safety activation: FT1` | `sequence`, `source`, `gate_status`, `command_inputs`, `safety_inputs`, `recent` (last 10 entries) |
+| **Last event** | ✓ | newest important log entry (commands, alarms, mode changes, ST/COS/SB), e.g. `Radio command: RX1`; routine photocell / limit switch entries are only in `recent` | `sequence`, `source`, `gate_status`, `command_inputs`, `safety_inputs`, `recent` (last 10 entries incl. routine) |
 | **Last command** | ✓ | newest command in the log, e.g. `Radio command: RX1` | `sequence`, `source`, `command`, `gate_status` |
 | **Passages** | ✓ | passages through the photocell (`total_increasing`), see [Passages](#passages) | |
 | **Motor current** *(diagnostic)* | ✓ | A, while the gate moves (0 when idle); *disabled by default* | |

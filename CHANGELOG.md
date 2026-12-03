@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] – 2026-12-03
+### Changed
+- **Last event** shows only important entries (commands, alarms, mode changes, ST/COS/SB). Routine photocell / limit switch entries no longer change its state, so they stay out of the logbook; all entries remain in the `recent` attribute.
+
+### Fixed
+- **Last event** and **Last command** keep their value when the entry is pushed out of the controller's short log by newer ones (previously fell back to *unknown*).
+
 ## [0.4.0] – 2026-12-03
 ### Added
 - **Passage** event entity and **Passages** counter (PIN required): photocell (FT1/FT2) interruptions from the controller log, counted once per log read (~5 s), so a car with a trailer or a person lingering in the beam counts once. The event carries `activations` (interruptions in that read). The counter is kept by Home Assistant and survives restarts.

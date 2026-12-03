@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import GateAction, PowerStatus
+from .api import GateAction, LogEvent, PowerStatus
 from .const import SIGNAL_PASSAGE
 from .coordinator import RogerConfigEntry
 from .entity import RogerEntity
@@ -81,11 +81,26 @@ class RogerManeuversSensor(RogerEntity, SensorEntity):
         return self.coordinator.data.info.maneuvers
 
 
-class RogerLastEventSensor(RogerEntity, SensorEntity):
-    """Newest entry of the controller event log (needs PIN)."""
+class _RogerLogEntrySensor(RogerEntity, SensorEntity):
+    """Newest log entry matching ``_matches`` (needs PIN).
 
-    _attr_translation_key = "last_event"
-    _attr_icon = "mdi:history"
+    The controller log is a short ring buffer: frequent photocell entries push older
+    ones out. The last match is kept until a newer one appears, so the state does not
+    fall back to unknown.
+    """
+
+    def __init__(self, coordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._entry: LogEvent | None = None
+
+    def _matches(self, event: LogEvent) -> bool:
+        raise NotImplementedError
+
+    def _current(self) -> LogEvent | None:
+        found = next((e for e in self.coordinator.data.events if self._matches(e)), None)
+        if found is not None:
+            self._entry = found
+        return self._entry
 
     @property
     def available(self) -> bool:
@@ -93,46 +108,52 @@ class RogerLastEventSensor(RogerEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        events = self.coordinator.data.events
-        return events[0].text[:255] if events else None
+        e = self._current()
+        return e.text[:255] if e else None
+
+
+class RogerLastEventSensor(_RogerLogEntrySensor):
+    """Newest important log entry: commands, alarms, mode changes, ST/COS/SB.
+
+    Routine photocell / limit switch entries are left out (they would flood the
+    logbook); all entries are listed in ``recent``.
+    """
+
+    _attr_translation_key = "last_event"
+    _attr_icon = "mdi:history"
+
+    def _matches(self, event: LogEvent) -> bool:
+        return not event.is_routine
 
     @property
     def extra_state_attributes(self) -> dict:
         events = self.coordinator.data.events
-        if not events:
-            return {}
-        e = events[0]
-        return {
-            "sequence": e.seq,
-            "source": e.source,
-            "gate_status": e.status_text,
-            "command_inputs": e.command_inputs,
-            "safety_inputs": e.safety_inputs,
-            "recent": [f"#{x.seq} {x.text} ({x.status_text})" for x in events[:10]],
-        }
+        e = self._current()
+        attrs: dict = {}
+        if e is not None:
+            attrs = {
+                "sequence": e.seq,
+                "source": e.source,
+                "gate_status": e.status_text,
+                "command_inputs": e.command_inputs,
+                "safety_inputs": e.safety_inputs,
+            }
+        attrs["recent"] = [f"#{x.seq} {x.text} ({x.status_text})" for x in events[:10]]
+        return attrs
 
 
-class RogerLastCommandSensor(RogerEntity, SensorEntity):
+class RogerLastCommandSensor(_RogerLogEntrySensor):
     """Newest command in the log and who sent it (radio, terminal board, BConnect...). Needs PIN."""
 
     _attr_translation_key = "last_command"
     _attr_icon = "mdi:remote"
 
-    def _last(self):
-        return next((e for e in self.coordinator.data.events if e.is_command), None)
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool(self.coordinator.data.events)
-
-    @property
-    def native_value(self) -> str | None:
-        e = self._last()
-        return e.text[:255] if e else None
+    def _matches(self, event: LogEvent) -> bool:
+        return event.is_command
 
     @property
     def extra_state_attributes(self) -> dict:
-        e = self._last()
+        e = self._current()
         if e is None:
             return {}
         return {

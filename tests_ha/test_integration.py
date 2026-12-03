@@ -77,7 +77,9 @@ async def test_with_pin_admin_entities(hass: HomeAssistant) -> None:
     assert hass.states.get("binary_sensor.roger_b70_1dchp_closed_limit_switch").state == "off"
     assert hass.states.get(PASSAGES).state == "0"
     assert PASSAGE_EVENT in ids
-    assert hass.states.get("sensor.roger_b70_1dchp_last_event").state == "Safety activation: FCA1"
+    last_event = hass.states.get("sensor.roger_b70_1dchp_last_event")
+    assert last_event.state == "unknown"  # only a routine FCA1 entry in the log
+    assert last_event.attributes["recent"] == ["#10 Safety activation: FCA1 (Completely open)"]
     assert hass.states.get("sensor.roger_b70_1dchp_manoeuvres").state == "1304"
 
 
@@ -325,3 +327,21 @@ async def test_passages_restored_after_restart(hass: HomeAssistant) -> None:
     gate.add_event(type_=6, value=5)
     await read_log(hass)
     assert hass.states.get(PASSAGES).state == "42"
+
+
+async def test_last_event_skips_routine_and_keeps_rolled_out_entries(hass: HomeAssistant) -> None:
+    gate = await setup(hass, pin="1111")
+    gate.add_event(type_=0, value=4)  # PP
+    gate.add_event(type_=6, value=5)  # FT1
+    gate.add_event(type_=6, value=7)  # FCA1
+    await read_log(hass)
+    last_event = hass.states.get("sensor.roger_b70_1dchp_last_event")
+    assert last_event.state == "Terminal board command: PP"
+    assert last_event.attributes["recent"][0].startswith("#13 Safety activation: FCA1")
+
+    # Photocell entries push the command out of the controller's ring buffer.
+    gate.events = [e for e in gate.events if e.type == 6]
+    gate.add_event(type_=6, value=5)
+    await read_log(hass)
+    assert hass.states.get("sensor.roger_b70_1dchp_last_event").state == "Terminal board command: PP"
+    assert hass.states.get("sensor.roger_b70_1dchp_last_command").state == "Terminal board command: PP"
